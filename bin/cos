@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Start Claude Code with the chief of staff as the main agent.
+# Usage: cos ["request"]
+exec claude --agent chief-of-staff "$@"
