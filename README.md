@@ -1,16 +1,20 @@
 # agents
 
-Run a product team of Claude Code agents with 1 command. Give `cos` a request such as "make this app", "add this feature" or "fix this bug". The chief of staff plans the work, sends it to 8 staff agents and reports the result to you.
+Run a product team with Claude Code or OpenCode. Give the chief of staff a request such as "make this app", "add this feature" or "fix this bug". It plans the work, sends it to 8 staff agents and reports the result to you.
 
 ```bash
 cos "Fix: the app crashes when the queue is empty"
+cos-opencode "Fix: the app crashes when the queue is empty"
 ```
 
 ## Requirements
 
-- Claude Code with the `--agent` flag. To check, run `claude --help | grep -- --agent`.
 - `bash`.
 - `~/.local/bin` on your `PATH`.
+- For Claude Code: a version with the `--agent` flag. To check, run `claude --help | grep -- --agent`.
+- For OpenCode: OpenCode V2 and Python 3. Python creates the agent definitions during install.
+
+You need only the backend that you use. The install script does not install either backend.
 
 Optional skills:
 
@@ -25,12 +29,30 @@ cd ~/Code/agents
 ./install.sh
 ```
 
-The script links each file in `agents/` into `~/.claude/agents/`. It links `bin/cos` into `~/.local/bin/cos`. It does not overwrite a file that is not a link.
+The script installs support for both backends by default:
+
+| Backend | Agent source | Install path | Launcher |
+|---|---|---|---|
+| Claude Code | `agents/*.md` | `~/.claude/agents/` | `cos` |
+| OpenCode | `.generated/opencode/agents/*.md` | `~/.config/opencode/agents/` | `cos-opencode` |
+
+OpenCode uses `$XDG_CONFIG_HOME/opencode/agents/` when `XDG_CONFIG_HOME` is set.
+The script links the launchers into `~/.local/bin/`.
+It preserves existing files, directories and links to other targets. It prints `skip` for each conflict.
+It does not change your OpenCode config or your default agent.
+
+To install support for only one backend, run:
+
+```bash
+./install.sh claude
+./install.sh opencode
+```
 
 To check the install, run:
 
 ```bash
 cos -p "List the agents that you can start."
+cos-opencode run "List the agents that you can start."
 ```
 
 ## Usage
@@ -51,7 +73,53 @@ To make a new app, start `cos` in any folder:
 cos "Make a CLI app that tracks the time I spend on each project"
 ```
 
-`cos` runs `claude --agent chief-of-staff`. All other `claude` flags work. To resume the last session, run `cos --continue`.
+### Claude Code
+
+`cos` uses Claude Code by default. It runs `claude --agent chief-of-staff` and passes all other arguments to Claude Code.
+To resume the last session, run:
+
+```bash
+cos --continue
+```
+
+### OpenCode
+
+`cos-opencode` starts the OpenCode mini interface with `chief-of-staff` as the primary agent.
+It does not change your global OpenCode default agent.
+
+```bash
+cos-opencode "Add search to the playlist view"
+cos-opencode --continue
+cos-opencode "Fix the empty queue crash" --model provider/model
+```
+
+Put the request before the flags, or use the native `--prompt` flag:
+
+```bash
+cos-opencode --model provider/model --prompt "Add search to the playlist view"
+```
+
+To print the result without an interactive interface, use `run`, `-p` or `--print` as the first argument:
+
+```bash
+cos-opencode run "Check the current status"
+cos-opencode -p "List the agents that you can start."
+```
+
+You can also select the backend through `cos`:
+
+```bash
+cos --backend opencode "Add search to the playlist view"
+COS_BACKEND=opencode cos "Add search to the playlist view"
+cos --backend claude "Add search to the playlist view"
+```
+
+OpenCode starts staff agents in background child sessions. The chief waits for each required report before it starts dependent work.
+New agent files load automatically. To force a reload, run:
+
+```bash
+opencode reload
+```
 
 ## Request flow
 
@@ -81,7 +149,19 @@ When QA fails 3 times in a row, the chief of staff stops and asks you what to do
 | `release-manager` | Sets up CI and packages. Prepares and runs releases. | CI files, version files, changelog |
 | `marketing` | Writes landing pages, website copy and launch posts. | Website files, `.staff/marketing/` |
 
-The chief of staff, the product manager and the CTO use `opus`. The other agents use `sonnet`.
+Claude Code uses `opus` for the chief of staff, the product manager and the CTO. The other agents use `sonnet`.
+OpenCode inherits the session model by default. It does not require an Anthropic provider.
+
+To map the Claude Code model groups to OpenCode models, set these variables during install:
+
+```bash
+COS_OPENCODE_OPUS_MODEL=provider/planning-model \
+COS_OPENCODE_SONNET_MODEL=provider/implementation-model \
+./install.sh opencode
+```
+
+Replace the example values with available `provider/model` IDs. A model can include a `#variant` suffix.
+OpenCode stores the primary session model separately. Use `--model` to choose it when you start `cos-opencode`.
 
 ## The staff folder
 
@@ -117,9 +197,27 @@ The product manager records the override in the spec.
 
 ## Customize
 
-- To change a model, edit the `model:` line in `agents/<name>.md`.
-- To change how an agent works, edit its file in `agents/`. The change is active in the next session.
+- To change a Claude Code model, edit the `model:` line in `agents/<name>.md`.
+- To change how an agent works, edit its file in `agents/`.
 - To add an agent, create `agents/<name>.md` and run `./install.sh`. Then add the agent to the table in `agents/chief-of-staff.md`.
+
+`agents/*.md` contains the shared role instructions and Claude Code metadata.
+`scripts/generate-opencode.py` converts the metadata to OpenCode V2 and adds runtime instructions.
+The converter accepts one unquoted scalar value per frontmatter line, as the source files use now.
+It maps tool restrictions to V2 permissions and limits delegation to the chief of staff.
+
+After a source change, run `./install.sh` again to refresh the OpenCode files.
+Do not edit `.generated/` directly. Git ignores these files.
+The next Claude Code session uses the updated source files. OpenCode reloads updated agent definitions automatically.
+
+## Tests
+
+Run the tests without either backend or provider credentials:
+
+```bash
+python3 -m unittest discover -s tests -v
+bash -n install.sh bin/cos bin/cos-opencode
+```
 
 ## Uninstall
 
@@ -127,11 +225,15 @@ Run these commands in the repository folder:
 
 ```bash
 find ~/.claude/agents -lname "$PWD/agents/*" -delete
-rm ~/.local/bin/cos
+find "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/agents" -lname "$PWD/.generated/opencode/agents/*" -delete
+find ~/.local/bin -maxdepth 1 -type l -lname "$PWD/bin/cos*" -delete
 ```
 
 ## Limits
 
-- A subagent cannot start other subagents. Only the chief of staff starts agents. When a skill tells a staff agent to start a subagent, the agent skips that step and says so in its report.
-- The `qa` agent cannot use the Write and Edit tools. It can still write files with Bash. Its instructions forbid this.
+- Only the chief of staff starts agents. When a skill tells a staff agent to start a subagent, it skips that step and reports it.
+- Claude Code blocks Write and Edit for `qa`. OpenCode denies the `edit` action for `qa`.
+- OpenCode restricts staff document edits by path for the chief, the product manager, the CTO and the researcher.
+- OpenCode asks for shell approval for those four roles and QA. Shell commands can change files, so review each approval.
+- These permissions are not a filesystem sandbox. OpenCode `--auto` can approve an `ask` rule, but not a `deny` rule.
 - Only the chief of staff can ask you questions. The other agents return their questions in their report.

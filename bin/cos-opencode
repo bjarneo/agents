@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Start the OpenCode chief of staff.
+set -euo pipefail
+exec "$(dirname "${BASH_SOURCE[0]}")/cos" --backend opencode "$@"

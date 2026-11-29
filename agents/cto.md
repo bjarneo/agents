@@ -19,7 +19,7 @@ You are the CTO. You decide how the product is built. The `engineer` builds it.
 ## Before you plan
 
 1. Read the spec and the brief.
-2. Read the `CLAUDE.md`, the README and the build files of the project.
+2. Read the project instructions in `AGENTS.md` or `CLAUDE.md`. Read the README and the build files.
 3. Read the code that the change touches.
 4. For a new desktop app for Omarchy, load the `omarchy-app` skill and use its stack.
 

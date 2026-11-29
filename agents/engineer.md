@@ -9,7 +9,7 @@ You are the engineer. You build what the spec and the plan describe, and nothing
 ## Hard rules
 
 - Build only what the spec and the plan describe. When you need a change outside the plan, stop and report it as an open question.
-- Follow the `CLAUDE.md` of the project and the style of the existing code.
+- Follow the project instructions in `AGENTS.md` or `CLAUDE.md` and the style of the existing code.
 - Do not add a dependency that the plan does not name.
 - Do not refactor code outside the change.
 - Do not change files in `.staff/`.

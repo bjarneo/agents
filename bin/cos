@@ -1,4 +1,41 @@
 #!/usr/bin/env bash
-# Start Claude Code with the chief of staff as the main agent.
-# Usage: cos ["request"]
-exec claude --agent chief-of-staff "$@"
+# Start the chief of staff with Claude Code or OpenCode.
+# Usage: cos [--backend claude|opencode] ["request"] [flags]
+set -euo pipefail
+
+backend="${COS_BACKEND:-claude}"
+if [ "${1:-}" = --backend ]; then
+  if [ "$#" -lt 2 ]; then
+    echo "Usage: cos --backend claude|opencode [request] [flags]" >&2
+    exit 1
+  fi
+  backend="$2"
+  shift 2
+fi
+
+case "$backend" in
+  claude)
+    exec claude --agent chief-of-staff "$@"
+    ;;
+  opencode)
+    case "${1:-}" in
+      run|-p|--print)
+        shift
+        exec opencode run --agent chief-of-staff "$@"
+        ;;
+      mini)
+        shift
+        ;;
+    esac
+    if [ "$#" -gt 0 ] && [[ "$1" != -* ]]; then
+      prompt="$1"
+      shift
+      exec opencode mini --agent chief-of-staff --prompt "$prompt" "$@"
+    fi
+    exec opencode mini --agent chief-of-staff "$@"
+    ;;
+  *)
+    echo "Unknown backend: $backend. Use claude or opencode." >&2
+    exit 1
+    ;;
+esac

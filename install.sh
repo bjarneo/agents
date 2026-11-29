@@ -1,27 +1,73 @@
 #!/usr/bin/env bash
-# Link the staff agents into ~/.claude/agents and the cos launcher into ~/.local/bin.
-# The script skips a target that exists and is not a link, so it never overwrites your files.
+# Install the staff agents for Claude Code, OpenCode, or both.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-agents_dir="$HOME/.claude/agents"
+backend="${1:-both}"
 bin_dir="$HOME/.local/bin"
 
-mkdir -p "$agents_dir" "$bin_dir"
+if [ "$#" -gt 1 ]; then
+  echo "Usage: ./install.sh [both|claude|opencode]" >&2
+  exit 1
+fi
+
+case "$backend" in
+  both|claude|opencode) ;;
+  -h|--help)
+    echo "Usage: ./install.sh [both|claude|opencode]"
+    exit 0
+    ;;
+  *)
+    echo "Unknown backend: $backend" >&2
+    exit 1
+    ;;
+esac
+
+if [ "$backend" != claude ]; then
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "OpenCode support needs python3. Use ./install.sh claude for Claude Code only." >&2
+    exit 1
+  fi
+  python3 "$here/scripts/generate-opencode.py"
+fi
+
+mkdir -p "$bin_dir"
 
 link() {
   local src="$1" dst="$2"
-  if [ -e "$dst" ] && [ ! -L "$dst" ]; then
-    echo "skip: $dst exists and is not a link"
+  if [ -L "$dst" ]; then
+    if [ "$(readlink "$dst")" = "$src" ]; then
+      echo "linked: $dst"
+    else
+      echo "skip: $dst points to another target"
+    fi
     return
   fi
-  ln -sfn "$src" "$dst"
+  if [ -e "$dst" ]; then
+    echo "skip: $dst already exists"
+    return
+  fi
+  ln -s "$src" "$dst"
   echo "link: $dst"
 }
 
-for f in "$here"/agents/*.md; do
-  link "$f" "$agents_dir/$(basename "$f")"
-done
+if [ "$backend" != opencode ]; then
+  agents_dir="$HOME/.claude/agents"
+  mkdir -p "$agents_dir"
+  for f in "$here"/agents/*.md; do
+    link "$f" "$agents_dir/$(basename "$f")"
+  done
+fi
+
+if [ "$backend" != claude ]; then
+  agents_dir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/agents"
+  mkdir -p "$agents_dir"
+  for f in "$here"/.generated/opencode/agents/*.md; do
+    link "$f" "$agents_dir/$(basename "$f")"
+  done
+  chmod +x "$here/bin/cos-opencode"
+  link "$here/bin/cos-opencode" "$bin_dir/cos-opencode"
+fi
 
 chmod +x "$here/bin/cos"
 link "$here/bin/cos" "$bin_dir/cos"
