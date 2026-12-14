@@ -12,7 +12,7 @@ cos-opencode "Fix: the app crashes when the queue is empty"
 - `bash`.
 - `~/.local/bin` on your `PATH`.
 - For Claude Code: a version with the `--agent` flag. To check, run `claude --help | grep -- --agent`.
-- For OpenCode: OpenCode V2 and Python 3. Python creates the agent definitions during install.
+- For OpenCode: OpenCode V2 and Python 3. Python creates the agent definitions and starts OpenCode.
 
 You need only the backend that you use. The install script does not install either backend.
 
@@ -84,25 +84,30 @@ cos --continue
 
 ### OpenCode
 
-`cos-opencode` starts the OpenCode mini interface with `chief-of-staff` as the primary agent.
+`cos-opencode` starts the full OpenCode terminal interface with `chief-of-staff` as the session agent.
 It does not change your global OpenCode default agent.
 
 ```bash
 cos-opencode "Add search to the playlist view"
+cos-opencode --auto "Continue where you left off"
 cos-opencode --continue
 cos-opencode "Fix the empty queue crash" --model provider/model
 ```
 
-Put the request before the flags, or use the native `--prompt` flag:
+Pass `--auto` to approve permission prompts automatically while still enforcing every `deny` rule.
+Pass `--continue` or `-c` to resume the latest `chief-of-staff` session in the current folder.
+
+To use the minimal interface instead of the full interface, pass `mini` as the first argument:
 
 ```bash
-cos-opencode --model provider/model --prompt "Add search to the playlist view"
+cos-opencode mini "Add search to the playlist view"
 ```
 
-To print the result without an interactive interface, use `run`, `-p` or `--print` as the first argument:
+To print the result without an interactive interface, pass `run`, `-p` or `--print` as the first argument:
 
 ```bash
 cos-opencode run "Check the current status"
+cos-opencode run --auto "Fix the empty queue crash"
 cos-opencode -p "List the agents that you can start."
 ```
 
@@ -127,13 +132,24 @@ opencode reload
 |---|---|---|
 | New app | Product manager, researcher, CTO and designer plan version 1. Engineer and QA build each milestone. Release manager sets up CI. | The version 1 scope, the stack and the milestones. |
 | New feature | Product manager gives a verdict. CTO plans. Designer designs UI changes. Engineer builds. QA checks. | A plan that changes the architecture, adds a dependency or has more than 1 milestone. |
-| Bug fix | Engineer writes a test that fails, then fixes the cause. QA confirms the fix. | Nothing. |
+| Bug fix | Engineer reproduces the bug, adds a regression test when possible and fixes the cause. QA repeats the original steps. | Nothing. |
 | Release | Release manager prepares the version, the changelog and the commands. Then it runs the approved commands. | The release. |
 | Website or launch post | Marketing writes the copy and builds the page. Designer adds a new visual design if needed. | Each publish, deploy or post. |
 
 The chief of staff asks you before each push, tag, release, deploy or post. It does not commit unless you ask.
 
 When QA fails 3 times in a row, the chief of staff stops and asks you what to do.
+
+### How the team checks a change
+
+The engineer starts with the smallest test that exercises the change. The scope includes affected callers and packages.
+For example, a queue fix starts with the empty queue case. A change to the shared queue API also needs checks in its callers.
+
+- The chief starts independent tasks together. QA can check a finished change while the engineer works on a separate one.
+- The engineer and QA run independent checks in parallel. Checks that share build outputs, ports or test data run in sequence.
+- QA reviews the diff and verifies the behavior independently. QA reuses results only when the commands, inputs and environment still match.
+- After a fix, the team repeats failed checks and checks affected by the new edits. A test filter that matches nothing does not count as a pass.
+- The team runs all checks that you or the project require. It runs the full suite when required or when focused checks cannot cover the risk.
 
 ## The team
 
@@ -212,11 +228,27 @@ The next Claude Code session uses the updated source files. OpenCode reloads upd
 
 ## Tests
 
-Run the tests without either backend or provider credentials:
+The tests use local substitutes for both backends. They need no provider credentials.
+
+To check the agent definitions and the OpenCode converter, run:
 
 ```bash
+python3 -m unittest discover -s tests -k GeneratorTests -v
+```
+
+To check session resume behavior, run:
+
+```bash
+python3 -m unittest discover -s tests -k continue -v
+```
+
+To run all CI checks locally, use:
+
+```bash
+bash -n install.sh
+bash -n bin/cos
+bash -n bin/cos-opencode
 python3 -m unittest discover -s tests -v
-bash -n install.sh bin/cos bin/cos-opencode
 ```
 
 ## Uninstall
@@ -234,6 +266,5 @@ find ~/.local/bin -maxdepth 1 -type l -lname "$PWD/bin/cos*" -delete
 - Only the chief of staff starts agents. When a skill tells a staff agent to start a subagent, it skips that step and reports it.
 - Claude Code blocks Write and Edit for `qa`. OpenCode denies the `edit` action for `qa`.
 - OpenCode restricts staff document edits by path for the chief, the product manager, the CTO and the researcher.
-- OpenCode asks for shell approval for those four roles and QA. Shell commands can change files, so review each approval.
-- These permissions are not a filesystem sandbox. OpenCode `--auto` can approve an `ask` rule, but not a `deny` rule.
+- Staff agents can still write files with shell commands. Their instructions forbid this.
 - Only the chief of staff can ask you questions. The other agents return their questions in their report.

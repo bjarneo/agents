@@ -67,6 +67,9 @@ if [ "$backend" != claude ]; then
   done
   chmod +x "$here/bin/cos-opencode"
   link "$here/bin/cos-opencode" "$bin_dir/cos-opencode"
+  if command -v opencode >/dev/null 2>&1 && opencode service status >/dev/null 2>&1; then
+    opencode reload >/dev/null 2>&1 || true
+  fi
 fi
 
 chmod +x "$here/bin/cos"

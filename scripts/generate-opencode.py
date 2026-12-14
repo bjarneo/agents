@@ -104,10 +104,6 @@ def convert(path, staff):
         permissions.append(rule("edit", ".staff/*", "deny"))
         permissions.append(rule("edit", "*/.staff/*", "deny"))
 
-    # Shell commands can bypass path restrictions, so these roles require approval.
-    if name in STAFF_PATHS or name == "qa":
-        permissions.append(rule("shell", "*", "ask"))
-
     description = metadata["description"].replace(
         "`claude --agent chief-of-staff`", "`cos-opencode`"
     )

@@ -18,21 +18,18 @@ case "$backend" in
     exec claude --agent chief-of-staff "$@"
     ;;
   opencode)
-    case "${1:-}" in
-      run|-p|--print)
-        shift
-        exec opencode run --agent chief-of-staff "$@"
-        ;;
-      mini)
-        shift
-        ;;
-    esac
-    if [ "$#" -gt 0 ] && [[ "$1" != -* ]]; then
-      prompt="$1"
-      shift
-      exec opencode mini --agent chief-of-staff --prompt "$prompt" "$@"
+    if ! command -v python3 >/dev/null 2>&1; then
+      echo "OpenCode support needs python3." >&2
+      exit 1
     fi
-    exec opencode mini --agent chief-of-staff "$@"
+    script_path="${BASH_SOURCE[0]}"
+    while [ -L "$script_path" ]; do
+      link_dir="$(cd -P "$(dirname "$script_path")" && pwd)"
+      script_path="$(readlink "$script_path")"
+      [[ "$script_path" != /* ]] && script_path="$link_dir/$script_path"
+    done
+    here="$(cd -P "$(dirname "$script_path")/.." && pwd)"
+    exec python3 "$here/scripts/launch-opencode.py" "$@"
     ;;
   *)
     echo "Unknown backend: $backend. Use claude or opencode." >&2
