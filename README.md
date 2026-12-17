@@ -13,6 +13,7 @@ cos-opencode "Fix: the app crashes when the queue is empty"
 - `~/.local/bin` on your `PATH`.
 - For Claude Code: a version with the `--agent` flag. To check, run `claude --help | grep -- --agent`.
 - For OpenCode: OpenCode V2 and Python 3. Python creates the agent definitions and starts OpenCode.
+- For the local status index: Python 3. The chief can search the status file if Python is unavailable.
 
 You need only the backend that you use. The install script does not install either backend.
 
@@ -67,6 +68,16 @@ cos "Prepare a release"
 cos "What is the status?"
 ```
 
+To see the work rows without a model call, run these commands in the project root:
+
+```bash
+cos --staff-status
+cos --staff-status 004
+cos-opencode --staff-status 004-playlist-search
+```
+
+Both launchers read `.staff/status.md` locally. The first command shows up to 32 active rows, their line numbers and the next work number. It flags IDs that also appear under `Closed`. Use a number or full ID to see the original rows in both sections. The index omits nested reports. It does not change files or reserve numbers.
+
 To make a new app, start `cos` in any folder:
 
 ```bash
@@ -119,7 +130,7 @@ COS_BACKEND=opencode cos "Add search to the playlist view"
 cos --backend claude "Add search to the playlist view"
 ```
 
-OpenCode starts staff agents in background child sessions. The chief waits for each required report before it starts dependent work.
+OpenCode starts staff agents in background child sessions. Each report lets the chief start dependent work while other agents continue.
 New agent files load automatically. To force a reload, run:
 
 ```bash
@@ -131,7 +142,8 @@ opencode reload
 | Request | Flow | You approve |
 |---|---|---|
 | New app | Product manager, researcher, CTO and designer plan version 1. Engineer and QA build each milestone. Release manager sets up CI. | The version 1 scope, the stack and the milestones. |
-| New feature | Product manager gives a verdict. CTO plans. Designer designs UI changes. Engineer builds. QA checks. | A plan that changes the architecture, adds a dependency or has more than 1 milestone. |
+| Local feature with an existing pattern | Product manager gives a verdict and a short spec. One engineer or UI designer builds. QA checks. | The same plan rules as other features. |
+| Larger feature | Product manager gives a verdict. CTO and designer plan together. Engineers build independent parts in parallel. QA verifies the combined result. | A plan that changes the architecture, adds a dependency or has more than 1 milestone. |
 | Bug fix | Engineer reproduces the bug, adds a regression test when possible and fixes the cause. QA repeats the original steps. | Nothing. |
 | Release | Release manager prepares the version, the changelog and the commands. Then it runs the approved commands. | The release. |
 | Website or launch post | Marketing writes the copy and builds the page. Designer adds a new visual design if needed. | Each publish, deploy or post. |
@@ -140,12 +152,26 @@ The chief of staff asks you before each push, tag, release, deploy or post. It d
 
 When QA fails 3 times in a row, the chief of staff stops and asks you what to do.
 
+### Parallel work
+
+The chief starts independent tasks together by default. Each task has a writer, a set of files and a check. For example, after the team agrees on a search API, 3 engineers can work at once:
+
+| Task | Can start after | Needs for the final check |
+|---|---|---|
+| Implement the endpoint and its unit tests | The API contract | A test database |
+| Build the UI against the response shape | The API contract and design | The endpoint |
+| Prepare browser tests and fixtures | The API contract and design | The combined app |
+
+One engineer combines the changes and runs shared checks. A busy test database delays only the checks that need it. QA can review a stable diff during a long test run. The chief resumes the original agent for a fix when possible.
+
+Use the optional `.staff/workflow.md` for project rules such as shared file ownership, test slots and exclusive checks. Keep it short. Point to the project commands and constraints that apply across requests.
+
 ### How the team checks a change
 
 The engineer starts with the smallest test that exercises the change. The scope includes affected callers and packages.
 For example, a queue fix starts with the empty queue case. A change to the shared queue API also needs checks in its callers.
 
-- The chief starts independent tasks together. QA can check a finished change while the engineer works on a separate one.
+- A `ready` report means the assigned edits and focused checks passed. Integration or shared checks remain. The chief requires a final QA pass.
 - The engineer and QA run independent checks in parallel. Checks that share build outputs, ports or test data run in sequence.
 - QA reviews the diff and verifies the behavior independently. QA reuses results only when the commands, inputs and environment still match.
 - After a fix, the team repeats failed checks and checks affected by the new edits. A test filter that matches nothing does not count as a pass.
@@ -186,6 +212,7 @@ The agents do not remember earlier sessions. They share local Markdown files in 
 ```text
 .staff/
   status.md       active and closed work
+  workflow.md     optional project rules for parallel work and checks
   brief.md        problem, users, goals, non-goals
   roadmap.md      now, next, later
   not-doing.md    rejected and deferred requests with reasons
@@ -198,6 +225,8 @@ The agents do not remember earlier sessions. They share local Markdown files in 
 ```
 
 Each request gets a work ID, for example `004-playlist-search`. All files for that request use the ID in the file name.
+
+The chief keeps one row per item under `## Active` or `## Closed` in `.staff/status.md`. Each row starts with `- 004-playlist-search |`. Keep detailed evidence in the relevant work files. Link to it from the row.
 
 To keep the history of decisions, commit `.staff/`. To keep it local, add `.staff/` to `.gitignore`.
 

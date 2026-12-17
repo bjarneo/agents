@@ -318,6 +318,58 @@ class InstallAndLauncherTests(unittest.TestCase):
             result["args"], ["--agent", "chief-of-staff", "-p", "A request with spaces", "--continue"]
         )
 
+    def test_staff_status_reads_only_work_rows_without_starting_a_backend(self):
+        self.install()
+        cos = self.home / ".local/bin/cos"
+        status = self.base / ".staff/status.md"
+        self.assertIn("Next work ID: 001", self.run_command(cos, "--staff-status").stdout)
+        self.assertFalse(status.parent.exists())
+        status.parent.mkdir()
+        original = (
+            "# Status\n## Active\n"
+            "- 002-search | feature | step: build\n"
+            "  - 999-example | nested report\n"
+            "- 007-queue | fix | step: test\n"
+            "- A note about 800-other\n"
+            "## Closed\n"
+            "- 002-search | feature | done\n"
+            "- 099-player | feature | done\n"
+        )
+        status.write_text(original)
+        summary = self.run_command(cos, "--staff-status").stdout
+        self.assertIn("Next work ID: 100", summary)
+        self.assertIn("007-queue | fix | step: test", summary)
+        self.assertIn("also Closed at line 8", summary)
+        self.assertNotIn("nested report", summary)
+        self.assertNotIn("099-player", summary)
+        focused = self.run_command(
+            self.home / ".local/bin/cos-opencode", "--staff-status", "002"
+        ).stdout
+        self.assertIn("002-search | feature | step: build", focused)
+        self.assertIn("002-search | feature | done", focused)
+        self.assertNotIn("007-queue", focused)
+        self.assertEqual(status.read_text(), original)
+        self.assertEqual(self.api_calls(), [])
+
+    def test_staff_status_bounds_large_histories_and_can_find_an_omitted_item(self):
+        status = self.base / ".staff/status.md"
+        status.parent.mkdir()
+        status.write_text(
+            "## Active\n"
+            + "".join(f"- {n:03d}-feature | {'long text ' * 500} | step: review\n" for n in range(1, 61))
+            + "## Closed\n- 1024-archive | done\n"
+        )
+        cos = self.repo / "bin/cos"
+        summary = self.run_command(cos, "--staff-status").stdout
+        self.assertLess(len(summary), 12000)
+        self.assertIn("Next work ID: 1025", summary)
+        self.assertIn("step: review", summary)
+        self.assertIn("more rows", summary)
+        self.assertNotIn("060-feature", summary)
+        focused = self.run_command(cos, "--staff-status", "060-feature").stdout
+        self.assertIn("060-feature | long text", focused)
+        self.assertNotIn("059-feature", focused)
+
     def test_opencode_full_tui_default_and_auto(self):
         result = self.launch("cos-opencode")
         self.assertEqual(result["program"], "opencode")

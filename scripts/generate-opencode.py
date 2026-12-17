@@ -31,17 +31,15 @@ STAFF_PATHS = {
 RUNTIME = """## OpenCode runtime
 
 - Use `shell` where these instructions say Bash.
-- Use `question` where these instructions say AskUserQuestion.
 - Follow the project instructions in `AGENTS.md` or the `CLAUDE.md` fallback.
 - Load skills by their exact IDs. Report a missing skill. Do not claim that it ran.
 - Do not bypass a denied tool through the shell or another tool.
 """
 ORCHESTRATOR = """
-- Start staff agents with the `subagent` tool and their exact agent IDs.
-- Each child starts with fresh context. Include the full brief in its prompt.
-- Children run in the background. Wait for their reports before you start dependent work.
-- Do not poll for reports. Continue independent work or give the owner a status update.
-- To continue a child's work, pass its session ID to the `subagent` tool.
+- Use `question` for AskUserQuestion.
+- Call `subagent` once per ready task in the same turn. Each call starts a background child with a fresh context.
+- Use the exact agent ID. Reuse the returned `sessionID` only for follow-ups on that task.
+- Wait for their reports only when work depends on them. Do not poll.
 - Leave the tool's model field unset unless the owner requests a specific model.
 """
 CHILD = """
@@ -80,20 +78,17 @@ def convert(path, staff):
     metadata, body = read_agent(path)
     name = metadata["name"]
     chief = name == "chief-of-staff"
-    permissions = []
+    denied = {"subagent"}
+    if not chief:
+        denied.add("question")
     if "tools" in metadata:
-        allowed = tool_actions(metadata["tools"])
-        for action in sorted(set(TOOL_ACTIONS.values()) - allowed):
-            permissions.append(rule(action, "*", "deny"))
+        denied.update(set(TOOL_ACTIONS.values()) - tool_actions(metadata["tools"]))
     if "disallowedTools" in metadata:
-        for action in sorted(tool_actions(metadata["disallowedTools"])):
-            permissions.append(rule(action, "*", "deny"))
+        denied.update(tool_actions(metadata["disallowedTools"]))
 
-    permissions.append(rule("subagent", "*", "deny"))
+    permissions = [rule(action, "*", "deny") for action in sorted(denied)]
     if chief:
         permissions.extend(rule("subagent", agent, "allow") for agent in staff)
-    else:
-        permissions.append(rule("question", "*", "deny"))
 
     if name in STAFF_PATHS:
         permissions.append(rule("edit", "*", "deny"))
